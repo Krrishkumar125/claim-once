@@ -4,7 +4,7 @@ Thanks for helping build claim-once. This guide covers setup, tests, and the par
 
 ## Setup
 
-Requires Node.js 20, 22 or 24, and a Redis server (for the tests).
+The package runs on Node.js 18 or newer. To develop and run the checks below, use Node.js 20, 22 or 24 (the versions used by CI) and a Redis server.
 
 ```bash
 git clone https://github.com/Krrishkumar125/claim-once.git
