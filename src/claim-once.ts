@@ -9,6 +9,8 @@ import type {
   EffectContext,
   ErrorDecision,
   Reconcile,
+  IoRedisLike,
+  NodeRedisLike,
   RedisLike,
   RunOnceOptions,
 } from './types.js';
@@ -23,6 +25,14 @@ export type ReserveResult =
   | { status: 'in_doubt'; token: number; owner: string }
   | { status: 'failed'; reason: string; token: number };
 
+function isNodeRedis(c: RedisLike): c is NodeRedisLike {
+  return typeof (c as NodeRedisLike).evalSha === 'function';
+}
+
+function isNoScript(err: unknown): boolean {
+  return err instanceof Error && /NOSCRIPT/i.test(err.message);
+}
+
 class Scripts {
   private readonly shas = new Map<string, string>();
   constructor(private readonly redis: RedisLike) {}
@@ -32,10 +42,19 @@ class Scripts {
       sha = createHash('sha1').update(script).digest('hex');
       this.shas.set(script, sha);
     }
+    if (isNodeRedis(this.redis)) {
+      const opts = { keys: [key], arguments: args.map(String) };
+      try {
+        return await this.redis.evalSha(sha, opts);
+      } catch (err) {
+        if (isNoScript(err)) return this.redis.eval(script, opts);
+        throw err;
+      }
+    }
     try {
       return await this.redis.evalsha(sha, 1, key, ...args);
     } catch (err) {
-      if (err instanceof Error && /NOSCRIPT/.test(err.message)) return this.redis.eval(script, 1, key, ...args);
+      if (isNoScript(err)) return this.redis.eval(script, 1, key, ...args);
       throw err;
     }
   }
@@ -114,7 +133,9 @@ export class ClaimOnce {
   private readonly defaultReconcile?: Reconcile;
 
   constructor(opts: ClaimOnceOptions) {
-    if (!opts?.redis) throw new TypeError('claim-once: `redis` (an ioredis client) is required');
+    if (!opts?.redis || (typeof (opts.redis as IoRedisLike).evalsha !== 'function' && !isNodeRedis(opts.redis))) {
+      throw new TypeError('claim-once: `redis` (an ioredis or node-redis client) is required');
+    }
     this.redis = opts.redis;
     this.namespace = opts.namespace ?? 'claim-once';
     this.leaseMs = opts.leaseMs ?? 30_000;
@@ -162,7 +183,9 @@ export class ClaimOnce {
   /** Read the record for a key, or null if none exists. */
   async inspect(key: string): Promise<ClaimRecord | null> {
     const rk = this.redisKey(key);
-    const [h, ttl] = await Promise.all([this.redis.hgetall(rk), this.redis.pttl(rk)]);
+    const [h, ttl] = isNodeRedis(this.redis)
+      ? await Promise.all([this.redis.hGetAll(rk), this.redis.pTTL(rk)])
+      : await Promise.all([this.redis.hgetall(rk), this.redis.pttl(rk)]);
     if (!h || !h.s) return null;
     const num = (v: string | undefined) => (v === undefined ? null : Number(v));
     return {

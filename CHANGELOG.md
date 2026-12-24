@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-24)
+
+- Added `node-redis` (v4/v5) client support alongside `ioredis`, exporting `IoRedisLike` and `NodeRedisLike` types and marking `ioredis` and `redis` as optional peer dependencies (#2).
+- Added runnable examples under `examples/` (`run-once.ts`, `node-redis.ts`, `bullmq-worker.ts`) with `examples/README.md` (#3).
+- Updated `bullmq` devDependency to v6 to clear transitive `cron-parser` and `semver` dev advisories, and updated README peer dependency wording.
+
 ## 0.2.0 (2026-11-26)
 
 - `claim-once-lab --check` exits 1 if claim-once ran any effect twice or lost one, so the lab works as a CI gate. `labProblems(rows)` is exported from `claim-once/lab` for the same check in code.

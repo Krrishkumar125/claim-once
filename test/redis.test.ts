@@ -201,3 +201,30 @@ describe('leases, fencing and in_doubt', () => {
     expect(seen[1]!.token).toBeGreaterThan(seen[0]!.token);
   });
 });
+
+describe('node-redis integration', () => {
+  it('runs runOnce, inspect and forget against real Redis with node-redis', async () => {
+    const { createClient } = await import('redis');
+    const url = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
+    const client = createClient({ url });
+    await client.connect();
+    try {
+      const once = new ClaimOnce({ redis: client, namespace: ns(), leaseMs: 1000 });
+      let runs = 0;
+      const first = await once.runOnce('nr-order-1', async () => ({ charged: ++runs }));
+      const second = await once.runOnce('nr-order-1', async () => ({ charged: ++runs }));
+      expect(first).toEqual({ charged: 1 });
+      expect(second).toEqual({ charged: 1 });
+      expect(runs).toBe(1);
+
+      const rec = await once.inspect('nr-order-1');
+      expect(rec?.state).toBe('done');
+      expect(rec?.ttlMs).toBeGreaterThan(0);
+
+      expect(await once.forget('nr-order-1')).toBe(true);
+      expect(await once.inspect('nr-order-1')).toBeNull();
+    } finally {
+      await client.quit();
+    }
+  });
+});

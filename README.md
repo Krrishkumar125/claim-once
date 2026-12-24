@@ -11,6 +11,8 @@ Queues and agents retry. BullMQ hands a stalled job to another worker. A tool ca
 
 ```bash
 npm install claim-once ioredis
+# or with node-redis:
+npm install claim-once redis
 ```
 
 ```ts
@@ -24,7 +26,19 @@ const receipt = await once.runOnce(`refund:${orderId}`, async ({ idempotencyKey 
 });
 ```
 
-Call it again with the same key, from any process, and you get the same `receipt` back without a second refund.
+With `node-redis` (`redis` v4+):
+
+```ts
+import { createClient } from 'redis';
+import { createClaimOnce } from 'claim-once';
+
+const client = createClient({ url: process.env.REDIS_URL });
+await client.connect();
+
+const once = createClaimOnce({ redis: client, namespace: 'billing' });
+```
+
+Call `runOnce` again with the same key, from any process, and you get the same `receipt` back without a second refund. Runnable scripts are in [`examples/`](examples/README.md).
 
 ## What it guarantees, and what it does not
 
@@ -220,7 +234,7 @@ A Postgres store for claim-once is not in this release. The state machine is sma
 
 | Option | Default | |
 |---|---|---|
-| `redis` | required | An ioredis client or Cluster |
+| `redis` | required | An ioredis or node-redis client (standalone or Cluster) |
 | `namespace` | `claim-once` | Key prefix |
 | `leaseMs` | `30000` | How long a claim stays exclusive without a heartbeat |
 | `retentionMs` | 7 days | How long records, including results, are kept |
@@ -242,7 +256,7 @@ Results must survive your `serialize` function. With the default JSON, a `Date` 
 
 ## Requirements
 
-Node 18 or newer. Redis 6 or newer with Lua scripting (tested on Redis 7 and 8). `ioredis` 5 is a peer dependency. `bullmq` is optional and only needed for your own workers.
+Node 18 or newer. Redis 6 or newer with Lua scripting (tested on Redis 7 and 8). `ioredis` (`>=5`) or `redis` (`>=4`) is an optional peer dependency (install whichever client you use). `bullmq` (`>=5`) is optional and only needed for your own workers.
 
 ## License
 
