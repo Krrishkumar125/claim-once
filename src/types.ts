@@ -1,11 +1,23 @@
 /** The slice of an ioredis client this package uses. A Cluster works too (one key per script). */
-export interface RedisLike {
+export interface IoRedisLike {
   evalsha(sha: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
   eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
   hgetall(key: string): Promise<Record<string, string>>;
   pttl(key: string): Promise<number>;
   del(...keys: string[]): Promise<number>;
 }
+
+/** The slice of a node-redis v4/v5 client this package uses. A Cluster works too (one key per script). */
+export interface NodeRedisLike {
+  evalSha(sha: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
+  eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
+  hGetAll(key: string): Promise<Record<string, string>>;
+  pTTL(key: string): Promise<number>;
+  del(key: string): Promise<number>;
+}
+
+/** Accepted Redis client shape: ioredis (v5/v6) or node-redis (v4/v5), standalone or Cluster. */
+export type RedisLike = IoRedisLike | NodeRedisLike;
 
 export type ClaimState = 'pending' | 'done' | 'failed' | 'in_doubt' | 'free';
 

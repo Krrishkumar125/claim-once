@@ -12,6 +12,8 @@ export type {
   Reconcile,
   ReconcileInput,
   ReconcileOutcome,
+  IoRedisLike,
+  NodeRedisLike,
   RedisLike,
   RunOnceOptions,
 } from './types.js';

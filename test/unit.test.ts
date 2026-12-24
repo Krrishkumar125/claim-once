@@ -81,3 +81,38 @@ describe('labProblems', () => {
     expect(labProblems([row('claim-once', 0, 2)])).toHaveLength(1);
   });
 });
+
+describe('node-redis client support', () => {
+  it('uses evalSha with { keys, arguments } and falls back to eval on NOSCRIPT', async () => {
+    const calls: Array<{ method: string; opts: { keys: string[]; arguments: string[] } }> = [];
+    const client = {
+      evalSha: async (_sha: string, opts: { keys: string[]; arguments: string[] }) => {
+        calls.push({ method: 'evalSha', opts });
+        throw new Error('NOSCRIPT No matching script');
+      },
+      eval: async (_script: string, opts: { keys: string[]; arguments: string[] }) => {
+        calls.push({ method: 'eval', opts });
+        return ['busy', '2', 'worker-a', '250'];
+      },
+      hGetAll: async () => ({ s: 'done', t: '2', o: 'worker-a', a: '1', b: '1', r: '"ok"' }),
+      pTTL: async () => 5000,
+      del: async () => 1,
+    };
+    const once = new ClaimOnce({ redis: client, namespace: 'nr' });
+    const r = await once.reserve('k1');
+    expect(r).toEqual({ status: 'busy', token: 2, owner: 'worker-a', retryAfterMs: 250 });
+    expect(calls.map((c) => c.method)).toEqual(['evalSha', 'eval']);
+    expect(calls[0]!.opts.keys).toEqual(['nr:{k1}']);
+    expect(calls[0]!.opts.arguments.every((a) => typeof a === 'string')).toBe(true);
+
+    const rec = await once.inspect('k1');
+    expect(rec?.state).toBe('done');
+    expect(rec?.token).toBe(2);
+    expect(rec?.ttlMs).toBe(5000);
+    expect(await once.forget('k1')).toBe(true);
+  });
+
+  it('rejects objects that match neither ioredis nor node-redis', () => {
+    expect(() => new ClaimOnce({ redis: {} as never })).toThrow(/ioredis or node-redis/);
+  });
+});
